@@ -69,6 +69,9 @@ psql "$APP_URL" -v empresa_id=2 -q -f database/04_consultas_bd2.sql | head -20
 
 1. Render Dashboard → serviço **maintos** → **Environment**.
 2. Edite `DATABASE_URL` e cole o conteúdo de `DATABASE_URL_producao_maintos_app.txt`.
+   - O host **não pode ter `-pooler`**. O arquivo já tem o endpoint direto (conferido em
+     28/11). Se copiar a URL do painel do Neon, **desligue** a opção de *connection pooling*
+     antes. Com o `-pooler`, a API nova não sobe, e a versão anterior continua no ar.
 3. Salve com **Save only**: grava sem fazer deploy. O valor novo entra no próximo deploy,
    que é o do merge, junto com o código novo.
    - Não use "Save and deploy": o código antigo subiria com o `maintos_app` e o login pararia

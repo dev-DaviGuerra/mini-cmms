@@ -558,10 +558,27 @@ Filtrar no código significa lembrar de escrever `WHERE empresa_id = $1` em **to
    Porque, para a empresa A, a OS da B **não existe**: a RLS esconde a linha, e a consulta volta vazia, como para um id que nunca foi criado. Um 403 diria "existe, mas você não pode ver", o que já vaza informação: daria para descobrir quantas OS as outras empresas têm, testando ids. O 404 também é o comportamento natural do código: nenhuma rota precisou de um `if` novo para isso.
 
 2. *Se cada requisição grava o contexto na conexão, o que impede que a requisição seguinte use o contexto da empresa errada?*
-   Três coisas. (1) Toda requisição autenticada começa por `fn_sessao()`, que **sempre** zera o contexto e só grava a empresa se o usuário for válido e pertencer a ela. (2) O `db.js` guarda o contexto da requisição no `AsyncLocalStorage` e o compara com o que cada conexão tem gravado antes de usá-la; se for diferente, regrava. Se não der para confirmar o que está gravado (erro no meio), a conexão é **descartada**, nunca devolvida ao pool. (3) Rotas públicas usam o contexto vazio, que não vê linha nenhuma. Os testes de isolamento rodam com usuários de duas empresas alternando requisições no mesmo pool.
+   Três coisas. (1) Toda requisição autenticada começa por `fn_sessao()`, que **sempre** zera o contexto e só grava a empresa se o usuário for válido e pertencer a ela. (2) O `db.js` guarda o contexto da requisição no `AsyncLocalStorage` e o compara com o que cada conexão tem gravado antes de usá-la; se for diferente, regrava. Se não der para confirmar o que está gravado (erro no meio), a conexão é **descartada**, nunca devolvida ao pool. (3) Rotas públicas usam o contexto vazio, que não vê linha nenhuma. O pool é privado do `db.js`: não há como usar uma conexão sem passar por essa conferência. A prova está na seção "Prova de que o contexto não vaza", abaixo.
 
 3. *Por que o login e a aprovação usam funções `SECURITY DEFINER`, se a ideia era nada passar por cima da RLS?*
    Porque são os únicos pontos que precisam, por definição, enxergar além de uma empresa. No login ainda não se sabe a empresa (só o e-mail). Na aprovação, a empresa nem existe ainda. Em vez de dar à API um papel que ignora a RLS em tudo, cada função faz **uma** coisa, confere o que precisa (por exemplo, `fn_aprovar_solicitacao` exige o contexto de PLATAFORMA), tem `search_path` fixo e só pode ser executada pelo `maintos_app`. O resto da API continua sob a RLS. O PLATAFORMA, inclusive, nunca grava `app.empresa_id`: por isso não vê nenhum dado operacional, nem se tentar.
+
+**Prova de que o contexto não vaza entre requisições**
+
+| Pergunta | Resposta |
+|---|---|
+| A requisição usa a mesma conexão do início ao fim? | **Não.** `fn_sessao` e cada `query()` pegam uma conexão do pool e a devolvem. Só dentro de `transacao()` a conexão é sempre a mesma. |
+| Onde o `app.empresa_id` é gravado? | Em `fn_sessao()` (que zera tudo antes) e em `garantirContexto()`, quando a conexão que chegou está com outro contexto. Sempre fora de transações. |
+| Onde é limpo? | Não é limpo ao devolver a conexão. É **sobrescrito antes do próximo uso**, com o da nova requisição ou com vazio, se não houver login. |
+| E se der erro no meio? | Erro comum (500, com `ROLLBACK` se havia transação): a conexão volta ao pool e passa pela mesma conferência. Erro em `fn_sessao`, no `set_config` ou no `ROLLBACK`: o estado é incerto, e a conexão é **fechada**. |
+
+Como foi testado:
+1. **Pool de 1 conexão** (pior caso: todos usam a mesma sessão). A e depois B na mesma sessão (o `pg_backend_pid()` é conferido); A e B intercaladas no meio da requisição; erro do banco numa leitura e no meio da transação; `ROLLBACK` que falha; resposta perdida **depois** de o banco gravar o contexto; consulta sem login, inclusive na mesma conexão HTTP (keep-alive); usuário desativado; PLATAFORMA alternando com empresa.
+2. **Concorrência:** 96 requisições simultâneas de A, B e sem login num pool de 3 conexões, 20 escritas simultâneas e 72 requisições com falhas provocadas.
+3. **Sonda:** antes de **cada** SQL de negócio, o teste pergunta ao próprio PostgreSQL, na mesma conexão, qual é o contexto gravado, e o compara com o da requisição. Não depende da marcação do `db.js` nem só do texto da resposta.
+4. **Teste de mutação** (feito à mão em 28/11): 7 falhas de segurança foram introduzidas de propósito no `db.js`, uma por vez: não regravar o contexto, não marcar o que `fn_sessao` gravou, não descartar a conexão em cada um dos 3 erros, não zerar sem login e usar uma variável global no lugar do `AsyncLocalStorage`. **As 7 fizeram os testes falhar.** Ou seja, os testes detectam essas falhas quando elas existem.
+
+**Por que não o "-pooler" do Neon?** Ele é um PgBouncer em modo transação: a cada transação (ou comando solto), a conexão do cliente pode usar outra sessão do PostgreSQL, dividida com outros clientes. Um `set_config` de sessão gravado pela empresa A poderia ser usado por uma consulta da B, e a marcação do `db.js` deixaria de valer. Com o endpoint direto, cada conexão do pool do Node tem a **própria** sessão. Por isso a API se recusa a subir com um host "-pooler". A alternativa seria `set_config(..., true)` numa transação por requisição: funciona com o pooler, mas custa viagens a mais (pelo menos `BEGIN` e `COMMIT`, ~110 ms cada). Como os testes passaram, ficou o desenho atual; se um deles falhar por vazamento, a regra é trocar desempenho por segurança.
 
 **Medição de desempenho** (Render na Virginia, Neon em São Paulo; ~113 ms por viagem ao banco)
 

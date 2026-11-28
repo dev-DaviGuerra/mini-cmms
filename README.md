@@ -333,7 +333,29 @@ banco no Neon (São Paulo): cada viagem custa ~110 ms. No início de cada requis
 com `set_config`, **na mesma viagem** que a autenticação já fazia. Cada conexão do pool lembra
 qual contexto está gravado nela e só o regrava se a próxima requisição for de outra empresa.
 Além disso, o período dos KPIs é calculado no Node, e a lista e o detalhe da OS viraram uma
-consulta cada. Resultado: toda rota autenticada faz **2 viagens** (antes, de 1 a 4).
+consulta cada. Resultado: as rotas de leitura fazem **até 2 viagens** (antes, até 4). Sob
+concorrência pode haver mais 1 por consulta, quando a conexão estava com outro contexto. As
+escritas em transação fazem mais viagens, como antes.
+
+**O contexto não vaza entre requisições.**
+- **Conexões:** uma requisição **não** segura a mesma conexão do início ao fim. Cada operação
+  pega uma conexão e a devolve; só dentro de uma transação a conexão é sempre a mesma.
+- **Limpeza:** ao voltar ao pool, o contexto **não** é limpo (`RESET`/`DISCARD` custaria uma
+  viagem por operação). Ele é conferido e **sobrescrito antes do próximo uso**, inclusive com
+  vazio quando não há login. O pool é privado do `db.js`, então não há como pular essa etapa.
+- **Erros:** depois de um erro comum, a conexão continua no pool e passa pela mesma
+  conferência. Se não dá para saber o que ficou gravado (falha em `fn_sessao`, no `set_config`
+  ou no `ROLLBACK`), ela é **fechada**.
+- **Testes:** `contexto-pool1.test.js` (pool de 1 conexão) e `contexto-concorrencia.test.js`
+  (dezenas de requisições num pool de 3). Antes de cada SQL de negócio, uma sonda lê o
+  contexto real no PostgreSQL e o compara com o da requisição.
+
+**Conexão direta, nunca o "-pooler" do Neon.** O "-pooler" é um PgBouncer em modo transação:
+cada comando pode cair em outra sessão, dividida com outros clientes, e um contexto gravado na
+sessão vazaria. Todas as URLs usam o endpoint direto (a CI usa `localhost`), e a API **se
+recusa a subir** com um host "-pooler". Isso basta hoje: é uma instância da API com até 10
+conexões (`DB_POOL_MAX`). Se um dia o pooler for necessário, o contexto precisa antes
+passar a ser local à transação (`set_config(..., true)`, com uma transação por requisição).
 
 **Perfis.** OPERADOR, TECNICO e SUPERVISOR pertencem a uma empresa. O **PLATAFORMA** fica fora
 das empresas (tabela `usuarios_plataforma`): vê só os pedidos de acesso e a lista de empresas, e

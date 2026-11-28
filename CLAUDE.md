@@ -212,7 +212,14 @@ vira empresa depois da aprovação do PLATAFORMA.
   usuário e grava `app.empresa_id`/`app.usuario_id`/`app.plataforma` na conexão na mesma
   viagem. `db.js` guarda o contexto no `AsyncLocalStorage`, e cada conexão do pool lembra o
   que tem gravado (só regrava se mudar). Usar sempre `query()`/`transacao()` de `db.js`;
-  **nunca `pool.query` direto na API**.
+  o pool é privado do `db.js` (há teste), e só ele importa o driver `pg`.
+- O contexto **não** é limpo ao devolver a conexão: é conferido e sobrescrito antes do próximo
+  uso (vazio sem login). Estado incerto => conexão descartada. Gravar o contexto sempre **fora**
+  de transação (um `ROLLBACK` desfaria o `set_config`). Não mudar isso sem rodar
+  `contexto-pool1.test.js` e `contexto-concorrencia.test.js`. Se um deles falhar por
+  vazamento, **segurança antes de desempenho**: contexto local numa transação por requisição.
+- **Só o endpoint direto do Neon, nunca o `-pooler`** (PgBouncer em modo transação: o contexto
+  da sessão vazaria). `exigirConexaoDireta()` impede a API de subir com ele.
 - Desempenho: Render (Virginia) ↔ Neon (São Paulo) ~110 ms por viagem. Não criar transação
   nem consulta extra sem necessidade; preferir uma consulta só (subconsulta/`json_agg`).
 - Três portas: `autenticar` (empresas; PLATAFORMA leva 403), `autenticarPlataforma` e
