@@ -546,7 +546,7 @@ O MaintOS é um sistema **interno** de uma fábrica, não um serviço público. 
 2. O isolamento é feito pelo próprio PostgreSQL, com **Row-Level Security** (`ENABLE` + `FORCE`). As políticas comparam `empresa_id` com `current_setting('app.empresa_id')`, que a API grava com `set_config` no começo de cada requisição. A API conecta com o papel **`maintos_app`**, que não é dono das tabelas e não tem `BYPASSRLS`.
 3. Novo perfil **PLATAFORMA**, fora das empresas, com painel próprio. Ele aprova ou recusa os pedidos feitos em "Solicitar acesso". Aprovar cria a empresa e o primeiro supervisor, com uma senha temporária mostrada uma única vez e troca obrigatória no primeiro login.
 4. Cadastro público com dados mínimos e consentimento LGPD, rate limit, campo armadilha (honeypot) contra robôs e validação no servidor.
-5. Desempenho: o contexto é gravado **na mesma viagem** ao banco que a autenticação já fazia. Toda rota autenticada passou a fazer 2 viagens ao banco (antes eram de 1 a 4).
+5. Desempenho: o contexto é gravado **na mesma viagem** ao banco que a autenticação já fazia. As rotas de leitura passaram a fazer até 2 viagens ao banco (antes, até 4). Sob concorrência pode haver mais 1 por consulta, quando a conexão estava com outro contexto.
 
 **Por que RLS é mais seguro do que só filtrar no código**
 
