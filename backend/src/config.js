@@ -34,6 +34,29 @@ if (emTeste && databaseUrlAdmin && databaseUrlAdmin === process.env.DATABASE_URL
   throw new Error('DATABASE_URL_TEST_ADMIN não pode ser igual a DATABASE_URL_ADMIN (banco de desenvolvimento).');
 }
 
+// O contexto da empresa (app.empresa_id) fica gravado na SESSÃO do PostgreSQL. O endpoint
+// "-pooler" do Neon é um PgBouncer em modo transação: cada comando pode cair numa sessão
+// diferente, compartilhada com outros clientes, e o contexto vazaria de uma empresa para
+// outra. Por isso a API só aceita o endpoint direto e se recusa a subir com o pooler.
+export function exigirConexaoDireta(url) {
+  if (new URL(url).hostname.toLowerCase().includes('-pooler')) {
+    throw new Error('A URL do banco usa o endpoint "-pooler" (PgBouncer). Use o endpoint direto do Neon: '
+      + 'o contexto da empresa fica gravado na sessão e vazaria entre requisições no pooler.');
+  }
+  return url;
+}
+exigirConexaoDireta(databaseUrl);
+
+// Máximo de conexões do pool. Padrão 10; os testes de vazamento de contexto usam 1 e 3.
+export function lerPoolMax(valor) {
+  if (valor === undefined || valor === '') return 10;
+  const n = Number(valor);
+  if (!Number.isInteger(n) || n < 1 || n > 50) {
+    throw new Error('DB_POOL_MAX deve ser um inteiro entre 1 e 50.');
+  }
+  return n;
+}
+
 // Pedidos de acesso (landing) por IP a cada hora. Padrão 5: barra robôs e abuso.
 export function lerLimiteSolicitacoes(valor) {
   if (valor === undefined || valor === '') return 5;
@@ -70,6 +93,7 @@ export const config = Object.freeze({
   emTeste,
   databaseUrl,
   databaseUrlAdmin,
+  dbPoolMax: lerPoolMax(process.env.DB_POOL_MAX),
   jwtSecret,
   jwtExpiresIn: '8h',
   port: Number(process.env.PORT) || 3000,

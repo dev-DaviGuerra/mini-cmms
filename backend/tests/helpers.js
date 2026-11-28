@@ -11,7 +11,7 @@
 import bcrypt from 'bcrypt';
 import pg from 'pg';
 import { config } from '../src/config.js';
-import { pool as poolApi, configConexao } from '../src/db.js';
+import { encerrarPool, configConexao } from '../src/db.js';
 
 export const SENHA_TESTE = 'senha-de-teste-123';
 const sufixo = `${process.pid}-${Date.now()}`;
@@ -146,5 +146,5 @@ export async function encerrar() {
   }
   await pool.query('DELETE FROM solicitacoes_acesso WHERE empresa_id = ANY($1::int[])', [empresasCriadas]);
   await pool.query('DELETE FROM empresas WHERE id = ANY($1::int[])', [empresasCriadas]);
-  await Promise.all([poolApi.end(), ...poolsAdmin.map((p) => p.end())]);
+  await Promise.all([encerrarPool(), ...poolsAdmin.map((p) => p.end())]);
 }

@@ -18,7 +18,7 @@
 // Usuário com troca de senha obrigatória só acessa /api/auth/me e /api/auth/senha (403).
 import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
-import { pool, comContexto, marcarContexto, SEM_CONTEXTO } from '../db.js';
+import { abrirSessao, comContexto } from '../db.js';
 import { ErroApi, ErroNaoAutenticado, ErroProibido } from '../errors.js';
 
 const LIBERADAS_NA_TROCA_DE_SENHA = new Set(['GET /api/auth/me', 'POST /api/auth/senha']);
@@ -48,25 +48,6 @@ function lerToken(req) {
   const empresaId = plataforma ? null : Number(payload.emp);
   if (!idValido(usuarioId) || (!plataforma && !idValido(empresaId))) throw new ErroNaoAutenticado('Token inválido');
   return { usuarioId, empresaId, plataforma };
-}
-
-// Uma viagem: confere o usuário e grava o contexto na conexão. A conexão volta ao pool
-// marcada com o contexto gravado, e a próxima consulta da requisição normalmente a reaproveita
-// sem nova viagem. Em caso de erro, a conexão é descartada (contexto incerto).
-async function abrirSessao({ usuarioId, empresaId, plataforma }) {
-  const client = await pool.connect();
-  let descartar = true;
-  try {
-    const { rows } = await client.query(
-      'SELECT nome, perfil, trocar_senha, empresa_id, empresa_nome FROM fn_sessao($1, $2, $3)',
-      [usuarioId, empresaId, plataforma],
-    );
-    marcarContexto(client, rows.length ? { empresaId, usuarioId, plataforma } : SEM_CONTEXTO);
-    descartar = false;
-    return rows[0];
-  } finally {
-    client.release(descartar || undefined);
-  }
 }
 
 function criarAutenticacao(quem) {

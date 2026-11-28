@@ -19,6 +19,18 @@
 // Sem contexto (rotas públicas), a conexão é zerada antes do uso: as políticas não
 // deixam ver nenhuma linha. Se não der para confirmar o que está gravado numa conexão
 // (erro no meio), ela é descartada, nunca devolvida ao pool.
+//
+// CICLO DE VIDA (por que o contexto não vaza entre requisições):
+//   - Uma requisição NÃO segura uma conexão do início ao fim: cada operação (abrirSessao,
+//     query, transacao) pega uma conexão e a devolve. Dentro de uma transação, é sempre a
+//     mesma conexão.
+//   - Ao voltar ao pool, o contexto NÃO é limpo (custaria uma viagem por operação). Ele é
+//     conferido e SOBRESCRITO antes do próximo uso, inclusive com vazio se não houver login.
+//   - Por isso o pool é PRIVADO deste arquivo: não há como pegar uma conexão sem passar
+//     por essa conferência (há teste que procura new Pool/Client fora daqui).
+//   - O contexto é gravado fora de transações. Se fosse dentro, um ROLLBACK desfaria o
+//     set_config no banco, e o que está marcado na conexão deixaria de ser verdade.
+//   - Só vale com conexão direta: com o "-pooler" do Neon, a API não sobe (config.js).
 import { AsyncLocalStorage } from 'node:async_hooks';
 import pg from 'pg';
 import { config } from './config.js';
@@ -36,7 +48,11 @@ export function configConexao(url) {
   return { connectionString: u.toString(), ssl: local ? false : { rejectUnauthorized: true } };
 }
 
-export const pool = new pg.Pool({ ...configConexao(config.databaseUrl), max: 10 });
+const pool = new pg.Pool({ ...configConexao(config.databaseUrl), max: config.dbPoolMax });
+
+export function encerrarPool() {
+  return pool.end();
+}
 
 export const SEM_CONTEXTO = Object.freeze({ empresaId: null, usuarioId: null, plataforma: false });
 const CONTEXTO_GRAVADO = Symbol('contextoGravadoNaConexao');
@@ -54,9 +70,24 @@ export function contextoAtual() {
   return armazenamento.getStore() ?? SEM_CONTEXTO;
 }
 
-// Registra o que fn_sessao() acabou de gravar na conexão (ver middlewares/auth.js).
-export function marcarContexto(client, contexto) {
-  client[CONTEXTO_GRAVADO] = Object.freeze({ ...SEM_CONTEXTO, ...contexto });
+// Início de toda requisição autenticada: numa única viagem, fn_sessao() confere o usuário
+// do token e grava o contexto na conexão (vazio, se o usuário não for válido). A conexão
+// volta ao pool marcada com o que foi gravado; em caso de erro, é descartada.
+export async function abrirSessao({ usuarioId, empresaId, plataforma }) {
+  const client = await pool.connect();
+  client[CONTEXTO_GRAVADO] = undefined; // desconhecido até a resposta do banco
+  let descartar = true;
+  try {
+    const { rows } = await client.query(
+      'SELECT nome, perfil, trocar_senha, empresa_id, empresa_nome FROM fn_sessao($1, $2, $3)',
+      [usuarioId, empresaId, plataforma],
+    );
+    client[CONTEXTO_GRAVADO] = rows.length ? Object.freeze({ empresaId, usuarioId, plataforma }) : SEM_CONTEXTO;
+    descartar = false;
+    return rows[0];
+  } finally {
+    client.release(descartar || undefined);
+  }
 }
 
 async function garantirContexto(client, desejado) {
@@ -73,9 +104,11 @@ async function garantirContexto(client, desejado) {
 }
 
 // Pega uma conexão já com o contexto da requisição atual e a devolve no fim.
+// "contexto" é lido ANTES de esperar pela conexão (parâmetro padrão), então não depende de
+// qual requisição liberou a conexão que chegou.
 // Conexão em estado incerto (erro ao gravar o contexto ou transação que não fechou) é
 // destruída: release(true) fecha a conexão em vez de devolvê-la ao pool.
-export async function comConexao(fn, contexto = contextoAtual()) {
+async function comConexao(fn, contexto = contextoAtual()) {
   const client = await pool.connect();
   let descartar = false;
   try {
