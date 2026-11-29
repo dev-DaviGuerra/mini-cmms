@@ -1008,7 +1008,15 @@ a.indicador.parados.ativo:hover { background: color-mix(in srgb, var(--critico-s
 }
 .pular-conteudo:focus-visible { top: var(--esp-4); }
 
-.pagina-landing { background: var(--superficie); }
+/* rodapé sempre no fim da tela, mesmo com pouco conteúdo: o main ocupa a altura que sobra.
+   O login e a 404 não têm rodapé e já ocupam a tela inteira (min-height: 100vh). */
+.pagina-landing {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: var(--superficie);
+}
+.pagina-landing > main { flex: 1; }
 .pagina-landing main:focus { outline: none; }
 .pagina-landing section[id] { scroll-margin-top: var(--esp-7); }
 
