@@ -1533,7 +1533,8 @@ não muda o isolamento entre as empresas, que é feito pela RLS.
 
 ## 10. Logins para a demo
 
-Todos os usuários abaixo são fictícios e vêm do `database/seed.js`. A senha **não está neste guia**:
+Todos os usuários abaixo vêm do `database/seed.js` e são fictícios. A exceção é o nome do
+administrador da plataforma, que é o do autor do projeto. A senha **não está neste guia**:
 é o valor de `SEED_PASSWORD` no `backend/.env`, usado quando o seed rodou. Não abra esse arquivo
 com a tela compartilhada.
 
@@ -1546,7 +1547,7 @@ com a tela compartilhada.
 | Metalúrgica Exemplo | OPERADOR | Otávio Operador | `operador@metalurgica.local` |
 | Metalúrgica Exemplo | TECNICO | Telma Técnica | `tecnico@metalurgica.local` |
 | Metalúrgica Exemplo | SUPERVISOR | Sílvia Supervisora | `supervisor@metalurgica.local` |
-| Nenhuma (plataforma) | PLATAFORMA | Paula Plataforma | `plataforma@maintos.local` |
+| Nenhuma (plataforma) | PLATAFORMA | Davi Guerra | `plataforma@maintos.local` |
 
 **Antes de começar:**
 1. Abra o site alguns minutos antes, para ele acordar.
@@ -1565,7 +1566,7 @@ com a tela compartilhada.
 | 4 | Tiago | Tentar de novo com **1 unidade**. A OS fecha. Se o saldo estava no mínimo (6), a trigger cria um alerta |
 | 5 | Sérgio | Ver o alerta em Estoque e dar entrada em 1 unidade. Se o saldo voltar a 6, a procedure resolve o alerta |
 | 6 | Sílvia | Na Metalúrgica, trocar o número da OS no endereço pelo da OS criada no passo 1. Aparece "OS não encontrada", porque a RLS esconde a OS da outra empresa |
-| 7 | Paula | Mostrar os pedidos de acesso e que não há menu para OS, peças ou usuários das empresas |
+| 7 | Davi (plataforma) | Mostrar os pedidos de acesso e que não há menu para OS, peças ou usuários das empresas |
 
 Logo após o seed, estas peças ficam **exatamente no mínimo**: `ROL-6205` (6), `SEN-IND12` (5) e
 `VED-HID50` (3) na Demonstração, e `PAS-FRE` (20) na Metalúrgica. Os valores mudam com o uso:
