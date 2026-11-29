@@ -213,7 +213,7 @@ const EMPRESAS = [
   },
 ];
 
-const PLATAFORMA = ['Paula Plataforma', 'plataforma@maintos.local'];
+const PLATAFORMA = ['Davi Guerra', 'plataforma@maintos.local'];
 
 // Pedidos de acesso fictícios (domínios .example não existem), para a demo do painel
 const SOLICITACOES = [
