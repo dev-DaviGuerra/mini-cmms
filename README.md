@@ -31,8 +31,10 @@ nova pede acesso na landing, e o administrador da plataforma aprova.
 backend/     API Express (src/routes, src/middlewares, src/services) e tests/
 frontend/    telas HTML + js/ + css/
 database/    01_schema.sql, 02_triggers.sql, 03_procedures.sql, 04_consultas_bd2.sql,
-             05_usuarios_ativo.sql, seed.js
-docs/        estudo.md (resumo de cada etapa + perguntas de banca), qss-relatorio.md
+             05_usuarios_ativo.sql, 06_multiempresa.sql, seed.js
+docs/        guia-apresentacao.md (código explicado linha a linha, para a apresentação),
+             estudo.md (resumo de cada etapa + perguntas de banca), qss-relatorio.md,
+             migracao-producao.md
 .github/     workflows/ci.yml (CI + SonarCloud), dependabot.yml
 ```
 
